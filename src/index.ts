@@ -1,133 +1,154 @@
+import { extractLinks } from './repair';
+
+export { normalizeText, repairLinks, convertToFixupX } from './repair';
+
+const TELEGRAM_PATH = '/telegram';
+const SECRET_HEADER = 'X-Telegram-Bot-Api-Secret-Token';
+const JSON_HEADERS = { 'content-type': 'application/json;charset=UTF-8' } as const;
+const FORBIDDEN_INIT = { status: 403 } as const;
+const BAD_REQUEST_INIT = { status: 400 } as const;
+
+interface TelegramUpdate {
+	message?: {
+		text?: string;
+		chat: {
+			id: number | string;
+		};
+	};
+}
+
+/**
+ * Zero-allocation check for pathname === '/telegram', falling back to URL parsing
+ * only when dot-segments, percent-encoding, or backslashes appear in the path.
+ */
+function isTelegramPath(rawUrl: string): boolean {
+	const schemeEnd = rawUrl.indexOf('://');
+	if (schemeEnd === -1) return new URL(rawUrl).pathname === TELEGRAM_PATH;
+
+	const authorityStart = schemeEnd + 3;
+	const qIdx = rawUrl.indexOf('?', authorityStart);
+	const hIdx = rawUrl.indexOf('#', authorityStart);
+	const endIdx = qIdx === -1 ? (hIdx === -1 ? rawUrl.length : hIdx) : hIdx === -1 ? qIdx : qIdx < hIdx ? qIdx : hIdx;
+
+	// If backslash appears anywhere before query/hash, defer to WHATWG URL parser.
+	if (rawUrl.indexOf('\\', authorityStart) !== -1 && rawUrl.indexOf('\\', authorityStart) < endIdx) {
+		return new URL(rawUrl).pathname === TELEGRAM_PATH;
+	}
+
+	const pathStart = rawUrl.indexOf('/', authorityStart);
+	if (pathStart === -1 || pathStart >= endIdx) return false;
+
+	const pathLen = endIdx - pathStart;
+	if (pathLen === 9 && rawUrl.startsWith(TELEGRAM_PATH, pathStart)) return true;
+
+	// Fall back only if the path might normalize via dot-segments or percent-encoding.
+	const dotIdx = rawUrl.indexOf('/.', pathStart);
+	if (dotIdx !== -1 && dotIdx < endIdx) return new URL(rawUrl).pathname === TELEGRAM_PATH;
+
+	const pctIdx = rawUrl.indexOf('%', pathStart);
+	if (pctIdx !== -1 && pctIdx < endIdx) return new URL(rawUrl).pathname === TELEGRAM_PATH;
+
+	return false;
+}
+
+function buildPayload(chatId: number | string, link: string): string {
+	if (typeof chatId === 'number' && Number.isFinite(chatId)) {
+		return '{"chat_id":' + chatId + ',"text":' + JSON.stringify(link) + '}';
+	}
+	return JSON.stringify({ chat_id: chatId, text: link });
+}
+
 export default {
-	async fetch(request: Request, env: Env): Promise<Response> {
-		const SECRETBOT = env.SECRETBOT;
-		const TOKEN = env.TELEGRAM_BOT_TOKEN;
-		const PATHAPI = "/telegram";
-		const TELEGRAM_API = "https://api.telegram.org/bot" + TOKEN;
-		const url = new URL(request.url);
-		if (url.pathname === PATHAPI) {
-			if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== SECRETBOT) {
-				return new Response("403 Forbidden Error", { status: 403 });
-			}
-			let update: any;
+	async fetch(request: Request, env: Env, _ctx?: ExecutionContext): Promise<Response> {
+		if (!isTelegramPath(request.url)) {
+			return new Response('Hello World!');
+		}
+
+		if (request.headers.get(SECRET_HEADER) !== env.SECRETBOT) {
+			return new Response('403 Forbidden Error', FORBIDDEN_INIT);
+		}
+
+		let update: TelegramUpdate | null;
+		try {
+			update = await request.json<TelegramUpdate>();
+		} catch {
+			return new Response('Bad Request', BAD_REQUEST_INIT);
+		}
+
+		const text = update?.message?.text;
+		if (!text) {
+			console.log('No text message found in update.');
+			return new Response('Ok');
+		}
+
+		const extracted = extractLinks(text);
+		if (extracted === null) {
+			return new Response('Ok');
+		}
+
+		const { links, linkx } = extracted;
+		const linksLen = links !== null ? links.length : 0;
+		const linkxLen = linkx !== null ? linkx.length : 0;
+		const total = linksLen + linkxLen;
+		const endpoint = 'https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage';
+		const chatId = update!.message!.chat.id;
+
+		// Single-link fast path: avoid allocating promise/context arrays and Promise.allSettled.
+		if (total === 1) {
+			const link = linksLen === 1 ? links![0] : linkx![0];
+			console.log('Found link:', link);
 			try {
-				update = await request.json();
-			} catch (err) {
-				return new Response("Bad Request", { status: 400 });
+				await fetch(endpoint, {
+					method: 'POST',
+					headers: JSON_HEADERS,
+					body: buildPayload(chatId, link),
+				});
+			} catch (reason) {
+				console.error(`Message send failed for link: ${link} in chat: ${chatId}`, reason);
 			}
-
-			if (!update || !update.message || !update.message.text) {
-				console.log("No text message found in update.");
-				return new Response("Ok");
-			}
-
-			const message: any = update.message;
-			const text = message.text;
-			const responseText = repairLinks(text);
-			const responseFixup = convertToFixupX(text);
-			const links = Array.from(new Set(responseText.match(/https?:\/\/\S+/g) || []));
-			const linkx = Array.from(new Set(responseFixup.match(/https?:\/\/\S+/g) || []))
-				.filter(link => link.includes("fixupx.com"));
-
-			const fetchPromises = [];
-			const fetchContexts = [];
-
-			for (const link of links) {
-				console.log("Found link:", link);
-				fetchContexts.push(link);
-				fetchPromises.push(
-					fetch(TELEGRAM_API + "/sendMessage", {
-						method: "POST",
-						headers: {
-							"content-type": "application/json;charset=UTF-8"
-						},
-						body: JSON.stringify({
-							"chat_id": update.message.chat.id,
-							"text": link
-						})
-					})
-				);
-			}
-
-			for (const link of linkx) {
-				console.log("Found link:", link);
-				fetchContexts.push(link);
-				fetchPromises.push(
-					fetch(TELEGRAM_API + "/sendMessage", {
-						method: "POST",
-						headers: {
-							"content-type": "application/json;charset=UTF-8"
-						},
-						body: JSON.stringify({
-							"chat_id": update.message.chat.id,
-							"text": link
-						})
-					})
-				);
-			}
-
-			const results = await Promise.allSettled(fetchPromises);
-			results.forEach((result, index) => {
-				if (result.status === "rejected") {
-					console.error(`Message send failed for link: ${fetchContexts[index]} in chat: ${update.message.chat.id}`, result.reason);
-				}
-			});
-			
-			return new Response("Ok");
+			return new Response('Ok');
 		}
-		return new Response("Hello World!");
-	}
+
+		const fetchPromises: Promise<Response>[] = new Array(total);
+		const fetchContexts: string[] = new Array(total);
+		let idx = 0;
+
+		if (links !== null) {
+			for (let i = 0; i < linksLen; i++) {
+				const link = links[i];
+				console.log('Found link:', link);
+				fetchContexts[idx] = link;
+				fetchPromises[idx] = fetch(endpoint, {
+					method: 'POST',
+					headers: JSON_HEADERS,
+					body: buildPayload(chatId, link),
+				});
+				idx++;
+			}
+		}
+
+		if (linkx !== null) {
+			for (let i = 0; i < linkxLen; i++) {
+				const link = linkx[i];
+				console.log('Found link:', link);
+				fetchContexts[idx] = link;
+				fetchPromises[idx] = fetch(endpoint, {
+					method: 'POST',
+					headers: JSON_HEADERS,
+					body: buildPayload(chatId, link),
+				});
+				idx++;
+			}
+		}
+
+		const results = await Promise.allSettled(fetchPromises);
+		for (let i = 0; i < total; i++) {
+			const result = results[i];
+			if (result.status === 'rejected') {
+				console.error(`Message send failed for link: ${fetchContexts[i]} in chat: ${chatId}`, result.reason);
+			}
+		}
+
+		return new Response('Ok');
+	},
 };
-export function normalizeText(text: string) {
-	return text.normalize("NFKC");
-}
-
-function performCommonRepairs(text: string): string {
-	let cleaned = normalizeText(text);
-
-	// Normalize noisy punctuation (e.g., "( . )" -> ".", "ex . com" -> "ex.com")
-	cleaned = cleaned.replace(/\(\s*\.\s*\)/g, ".");
-	cleaned = cleaned.replace(/\(\s*com\s*\)/gi, "com");
-	cleaned = cleaned.replace(/(\w+)\s*\.\s*(\w+)/g, "$1.$2");
-
-	// Reconstruct obfuscated "http(s)" and append domain (e.g., "h t t p : / / ex.com" -> "http://ex.com"). Defaults to https://.
-	cleaned = cleaned.replace(/((?:h\s*t\s*t\s*p(?:\s*s)?|:\s*\/\s*\/+|\/\s*\/+)[^a-z0-9]*)([a-z0-9-.\(\)]+\.[a-z]{2,}[^\s]*)/gi, (match, pPart, dPart) => {
-		const lowP = pPart.toLowerCase();
-		let protocol = "https://";
-		if (/h\s*t\s*t\s*p/i.test(lowP)) {
-			protocol = /s/i.test(lowP) ? "https://" : "http://";
-		}
-		return protocol + dPart;
-	});
-	
-	// Normalize duplicated/spaced slashes in valid protocols (e.g., "https : // ex.com" -> "https://ex.com")
-	cleaned = cleaned.replace(/(https?)\s*:\s*\/\s*\/+/gi, "$1://");
-
-	// Handle domain-less X/Twitter status references (e.g., "(X) /user/status/123", "(X) user/status/123", or bare "user/status/123") -> full x.com URL.
-	// The negative lookbehind keeps this from re-matching the tail of a URL that's already complete.
-	// The trailing char class excludes closing brackets/sentence punctuation so surrounding text (e.g. a parenthetical) isn't swallowed into the URL.
-	cleaned = cleaned.replace(/(?<![\w./:@-])(?:\(\s*[xX]\s*\)\s*)?\/?(\w+\/status\/\d+[^\s)\]},.!?;:'"]*)/g, "https://x.com/$1");
-
-	return cleaned;
-}
-
-export function repairLinks(text: string) {
-	let cleaned = performCommonRepairs(text);
-
-	cleaned = cleaned.replace(/(https?:\/\/[^\s]+)/g, " $1 ").trim();
-	cleaned = cleaned.replace(/(https?:\/\/)?(x\.com|twitter\.com)/g, "https://vxtwitter.com");
-	cleaned = cleaned.replace(/(https?:\/\/)?(www\.)?pixiv\.net\/?\s*\n\s*artworks/gi, "https://pixiv.net/artworks");
-	cleaned = cleaned.replace(/@(\w+)/g, "https://twitter.com/$1");
-	cleaned = cleaned.replace(/(https?:\/\/)?discord\s*\.gg/gi, "https://discord.gg");
-	cleaned = cleaned.replace(/(Artist:|Cr\.|linkdiscord:)/gi, "");
-	return cleaned.trim();
-}
-
-export function convertToFixupX(text: string) {
-	let cleaned = performCommonRepairs(text);
-	if (!/(x\.com|twitter\.com)/i.test(cleaned)) {
-		return "";
-	}
-	cleaned = cleaned.replace(/(https?:\/\/)?(x\.com|twitter\.com)/g, "https://fixupx.com");
-	return cleaned.trim();
-}
