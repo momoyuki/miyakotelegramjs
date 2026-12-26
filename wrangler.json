@@ -34,14 +34,12 @@
    * Create with: npx wrangler d1 create miyako-messages
    * Migrate with: npx wrangler d1 migrations apply miyako-messages --remote
    */
-  // "d1_databases": [
-  //   {
-  //     "binding": "MESSAGES_DB",
-  //     "database_name": "miyako-messages",
-  //     "database_id": "YOUR_D1_DATABASE_ID",
-  //     "migrations_dir": "migrations"
-  //   }
-  // ],
+  "d1_databases": [
+    {
+      "binding": "MESSAGES_DB",
+      "database_id": "05c3dfc3-1767-4705-8603-fc4739b58426"
+    }
+  ],
 
   /**
    * Environment Variables
