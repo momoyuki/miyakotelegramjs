@@ -6,6 +6,9 @@ declare namespace Cloudflare {
 		TELEGRAM_BOT_TOKEN: string;
 		OWNER_ID?: string;
 		UNPROCESSED_KV?: KVNamespace;
+		MESSAGES_DB?: D1Database;
+		CF_ACCESS_TEAM_DOMAIN?: string;
+		CF_ACCESS_AUD?: string;
 	}
 }
 interface Env extends Cloudflare.Env {}
