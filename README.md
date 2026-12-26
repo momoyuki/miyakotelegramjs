@@ -61,7 +61,11 @@ Bot จะรอรับ Request ที่ Path `/telegram` และตรว�
 * ข้อความต้นฉบับเต็ม (`raw_text`)
 * ลิงก์ที่ตรวจพบ (`links`, `fixup_links`)
 
-หน้าเว็บดูประวัติและค้นหาจะอยู่ที่ `/admin` (เรียกข้อมูลผ่าน `/admin/api/messages`) และถูกบังคับตรวจสอบ JWT ของ **Cloudflare Zero Trust (Cloudflare Access)** แบบ RS256 ในฝั่ง Worker เอง (fail-closed: หากยังไม่ตั้งค่าจะตอบ `503`)
+หน้าเว็บดูประวัติและค้นหาจะอยู่ที่ `/admin` และถูกบังคับตรวจสอบ JWT ของ **Cloudflare Zero Trust (Cloudflare Access)** แบบ RS256 ในฝั่ง Worker เอง (fail-closed: หากยังไม่ตั้งค่าจะตอบ `503`) โดยมีความสามารถ:
+* **Export CSV / JSON** (`/admin/api/export`): ส่งออกข้อมูลตามตัวกรองปัจจุบัน (CSV มี UTF-8 BOM และป้องกัน formula injection)
+* **ตัวกรองกลุ่มแชท / แท็ก / ปักหมุด / ช่วงเวลาด่วน** (`/admin/api/filters` และ `/admin/api/messages`): เลือกแชทหรือแท็กจาก Dropdown กรองเฉพาะที่ปักหมุดหรือมีลิงก์ และกดช่วงเวลาด่วน (วันนี้ / 7 วัน / เดือนนี้)
+* **หน้า Analytics** (`/admin/api/analytics`): กราฟแท่ง SVG จำนวนข้อความรายวัน (รองรับเขตเวลาท้องถิ่น), สัดส่วนโดเมน (`X / Twitter`, `Pixiv`, `Discord` ฯลฯ), Top ผู้ส่ง และ Top แชท/กลุ่ม
+* **จัดการข้อความรายรายการ** (`PATCH` / `DELETE /admin/api/messages/:id`): ติดแท็ก, เขียนโน้ต, ปักหมุดไว้ด้านบนสุด และลบรายการได้โดยตรง (พร้อมตรวจ Same-Origin CSRF)
 
 ### ขั้นตอนการตั้งค่าใช้งานจริง
 
@@ -69,7 +73,7 @@ Bot จะรอรับ Request ที่ Path `/telegram` และตรว�
    ```bash
    npx wrangler d1 create miyako-messages
    ```
-   นำ `database_id` ที่ได้ไปใส่ใน `wrangler.json` (เปิดคอมเมนต์ส่วน `d1_databases`) หรือผูกผ่าน Cloudflare Dashboard (`Settings > Bindings > D1 database` ตั้งชื่อ binding เป็น `MESSAGES_DB`) จากนั้นสร้างตาราง:
+   นำ `database_id` ที่ได้ไปใส่ใน `wrangler.json` (`d1_databases`) หรือผูกผ่าน Cloudflare Dashboard (`Settings > Bindings > D1 database` ตั้งชื่อ binding เป็น `MESSAGES_DB`) จากนั้นสร้าง/อัปเดตตาราง (รวมถึง `migrations/0002_add_message_annotations.sql` สำหรับแท็ก/โน้ต/ปักหมุด ซึ่งระบบรองรับการเพิ่มคอลัมน์อัตโนมัติแบบ zero-downtime หากตารางเดิมยังเป็นเวอร์ชัน `0001`):
    ```bash
    npx wrangler d1 migrations apply miyako-messages --remote
    ```

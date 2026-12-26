@@ -3,9 +3,16 @@ import { renderDashboardHtml } from './dashboard';
 import { extractLinks } from './repair';
 import {
 	buildMessageRecord,
+	deleteMessage,
+	exportMessages,
+	formatMessagesCsv,
 	parseMessageQueryParams,
+	queryAnalytics,
+	queryFilterOptions,
 	queryMessages,
 	saveMessage,
+	updateMessageAnnotation,
+	validateAnnotationPatch,
 	type TelegramUpdate,
 } from './storage';
 
@@ -14,6 +21,10 @@ export { normalizeText, repairLinks, convertToFixupX } from './repair';
 const TELEGRAM_PATH = '/telegram';
 const ADMIN_PATH = '/admin';
 const ADMIN_MESSAGES_API_PATH = '/admin/api/messages';
+const ADMIN_MESSAGE_ITEM_PREFIX = '/admin/api/messages/';
+const ADMIN_FILTERS_API_PATH = '/admin/api/filters';
+const ADMIN_ANALYTICS_API_PATH = '/admin/api/analytics';
+const ADMIN_EXPORT_API_PATH = '/admin/api/export';
 const SECRET_HEADER = 'X-Telegram-Bot-Api-Secret-Token';
 const JSON_HEADERS = { 'content-type': 'application/json;charset=UTF-8' } as const;
 const FORBIDDEN_INIT = { status: 403 } as const;
@@ -65,14 +76,51 @@ function buildPayload(chatId: number | string, link: string): string {
 	return JSON.stringify({ chat_id: chatId, text: link });
 }
 
-function methodNotAllowed(): Response {
+function methodNotAllowed(allow = 'GET'): Response {
 	return new Response('Method Not Allowed', {
 		status: 405,
 		headers: {
 			...ADMIN_SECURITY_HEADERS,
-			Allow: 'GET',
+			Allow: allow,
 		},
 	});
+}
+
+function missingDbResponse(): Response {
+	return new Response(JSON.stringify({ error: 'D1 database binding MESSAGES_DB is not configured.' }), {
+		status: 503,
+		headers: ADMIN_JSON_HEADERS,
+	});
+}
+
+function checkSameOriginMutation(request: Request, url: URL): Response | null {
+	const fetchSite = request.headers.get('Sec-Fetch-Site')?.trim().toLowerCase();
+	if (fetchSite === 'cross-site') {
+		return new Response(JSON.stringify({ error: 'Cross-site mutation rejected.' }), {
+			status: 403,
+			headers: ADMIN_JSON_HEADERS,
+		});
+	}
+
+	const originHeader = request.headers.get('Origin');
+	if (originHeader !== null) {
+		try {
+			const parsedOrigin = new URL(originHeader).origin;
+			if (parsedOrigin !== url.origin) {
+				return new Response(JSON.stringify({ error: 'Cross-origin mutation rejected.' }), {
+					status: 403,
+					headers: ADMIN_JSON_HEADERS,
+				});
+			}
+		} catch {
+			return new Response(JSON.stringify({ error: 'Invalid Origin header.' }), {
+				status: 403,
+				headers: ADMIN_JSON_HEADERS,
+			});
+		}
+	}
+
+	return null;
 }
 
 async function handleTelegramWebhook(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
@@ -183,7 +231,7 @@ async function handleAdminRoute(request: Request, env: Env, url: URL): Promise<R
 	if (!auth.ok) return auth.response;
 
 	if (url.pathname === ADMIN_PATH || url.pathname === `${ADMIN_PATH}/`) {
-		if (request.method !== 'GET') return methodNotAllowed();
+		if (request.method !== 'GET') return methodNotAllowed('GET');
 		return new Response(renderDashboardHtml(), {
 			status: 200,
 			headers: ADMIN_HTML_HEADERS,
@@ -191,13 +239,8 @@ async function handleAdminRoute(request: Request, env: Env, url: URL): Promise<R
 	}
 
 	if (url.pathname === ADMIN_MESSAGES_API_PATH) {
-		if (request.method !== 'GET') return methodNotAllowed();
-		if (!env.MESSAGES_DB) {
-			return new Response(JSON.stringify({ error: 'D1 database binding MESSAGES_DB is not configured.' }), {
-				status: 503,
-				headers: ADMIN_JSON_HEADERS,
-			});
-		}
+		if (request.method !== 'GET') return methodNotAllowed('GET');
+		if (!env.MESSAGES_DB) return missingDbResponse();
 		try {
 			const params = parseMessageQueryParams(url.searchParams);
 			const result = await queryMessages(env.MESSAGES_DB, params);
@@ -208,6 +251,185 @@ async function handleAdminRoute(request: Request, env: Env, url: URL): Promise<R
 		} catch (err) {
 			console.error('Failed to query messages from D1:', err);
 			return new Response(JSON.stringify({ error: 'Failed to query archived messages.' }), {
+				status: 500,
+				headers: ADMIN_JSON_HEADERS,
+			});
+		}
+	}
+
+	if (url.pathname === ADMIN_FILTERS_API_PATH) {
+		if (request.method !== 'GET') return methodNotAllowed('GET');
+		if (!env.MESSAGES_DB) return missingDbResponse();
+		try {
+			const result = await queryFilterOptions(env.MESSAGES_DB);
+			return new Response(JSON.stringify(result), {
+				status: 200,
+				headers: ADMIN_JSON_HEADERS,
+			});
+		} catch (err) {
+			console.error('Failed to query filter options from D1:', err);
+			return new Response(JSON.stringify({ error: 'Failed to query filter options.' }), {
+				status: 500,
+				headers: ADMIN_JSON_HEADERS,
+			});
+		}
+	}
+
+	if (url.pathname === ADMIN_ANALYTICS_API_PATH) {
+		if (request.method !== 'GET') return methodNotAllowed('GET');
+		if (!env.MESSAGES_DB) return missingDbResponse();
+		try {
+			const params = parseMessageQueryParams(url.searchParams);
+			const tzRaw = url.searchParams.get('tz_offset')?.trim() ?? '';
+			const tzOffset = /^-?\d+$/.test(tzRaw) ? Number.parseInt(tzRaw, 10) : 0;
+			const result = await queryAnalytics(env.MESSAGES_DB, params, tzOffset);
+			return new Response(JSON.stringify(result), {
+				status: 200,
+				headers: ADMIN_JSON_HEADERS,
+			});
+		} catch (err) {
+			console.error('Failed to query analytics from D1:', err);
+			return new Response(JSON.stringify({ error: 'Failed to query analytics.' }), {
+				status: 500,
+				headers: ADMIN_JSON_HEADERS,
+			});
+		}
+	}
+
+	if (url.pathname === ADMIN_EXPORT_API_PATH) {
+		if (request.method !== 'GET') return methodNotAllowed('GET');
+		if (!env.MESSAGES_DB) return missingDbResponse();
+		const format = (url.searchParams.get('format') ?? 'csv').trim().toLowerCase();
+		if (format !== 'csv' && format !== 'json') {
+			return new Response(JSON.stringify({ error: 'format must be csv or json.' }), {
+				status: 400,
+				headers: ADMIN_JSON_HEADERS,
+			});
+		}
+		try {
+			const params = parseMessageQueryParams(url.searchParams);
+			const limitRaw = url.searchParams.get('limit')?.trim() ?? '';
+			const maxRows = /^\d+$/.test(limitRaw) ? Number.parseInt(limitRaw, 10) : 5000;
+			const result = await exportMessages(env.MESSAGES_DB, params, maxRows);
+			const exportedAt = new Date().toISOString();
+			const dayStamp = exportedAt.slice(0, 10);
+
+			if (format === 'csv') {
+				return new Response(formatMessagesCsv(result.items), {
+					status: 200,
+					headers: {
+						...ADMIN_SECURITY_HEADERS,
+						'content-type': 'text/csv; charset=UTF-8',
+						'Content-Disposition': `attachment; filename="miyako-messages-${dayStamp}.csv"`,
+						'X-Export-Count': String(result.items.length),
+						'X-Export-Truncated': result.truncated ? '1' : '0',
+					},
+				});
+			}
+
+			return new Response(
+				JSON.stringify(
+					{
+						exported_at: exportedAt,
+						total: result.total,
+						truncated: result.truncated,
+						items: result.items,
+					},
+					null,
+					2
+				),
+				{
+					status: 200,
+					headers: {
+						...ADMIN_SECURITY_HEADERS,
+						'content-type': 'application/json; charset=UTF-8',
+						'Content-Disposition': `attachment; filename="miyako-messages-${dayStamp}.json"`,
+						'X-Export-Count': String(result.items.length),
+						'X-Export-Truncated': result.truncated ? '1' : '0',
+					},
+				}
+			);
+		} catch (err) {
+			console.error('Failed to export messages from D1:', err);
+			return new Response(JSON.stringify({ error: 'Failed to export archived messages.' }), {
+				status: 500,
+				headers: ADMIN_JSON_HEADERS,
+			});
+		}
+	}
+
+	if (url.pathname.startsWith(ADMIN_MESSAGE_ITEM_PREFIX)) {
+		if (request.method !== 'PATCH' && request.method !== 'DELETE') {
+			return methodNotAllowed('PATCH, DELETE');
+		}
+		const csrfError = checkSameOriginMutation(request, url);
+		if (csrfError) return csrfError;
+		if (!env.MESSAGES_DB) return missingDbResponse();
+
+		const rawId = url.pathname.slice(ADMIN_MESSAGE_ITEM_PREFIX.length);
+		const id = Number(rawId);
+		if (!/^[1-9]\d*$/.test(rawId) || !Number.isSafeInteger(id)) {
+			return new Response(JSON.stringify({ error: 'Invalid message ID.' }), {
+				status: 400,
+				headers: ADMIN_JSON_HEADERS,
+			});
+		}
+
+		if (request.method === 'PATCH') {
+			let body: unknown;
+			try {
+				body = await request.json<unknown>();
+			} catch {
+				return new Response(JSON.stringify({ error: 'Invalid JSON body.' }), {
+					status: 400,
+					headers: ADMIN_JSON_HEADERS,
+				});
+			}
+
+			const validation = validateAnnotationPatch(body);
+			if (!validation.ok) {
+				return new Response(JSON.stringify({ error: validation.error }), {
+					status: 400,
+					headers: ADMIN_JSON_HEADERS,
+				});
+			}
+
+			try {
+				const item = await updateMessageAnnotation(env.MESSAGES_DB, id, validation.patch);
+				if (!item) {
+					return new Response(JSON.stringify({ error: 'Message not found.' }), {
+						status: 404,
+						headers: ADMIN_JSON_HEADERS,
+					});
+				}
+				return new Response(JSON.stringify({ item }), {
+					status: 200,
+					headers: ADMIN_JSON_HEADERS,
+				});
+			} catch (err) {
+				console.error('Failed to update message annotation in D1:', err);
+				return new Response(JSON.stringify({ error: 'Failed to update message.' }), {
+					status: 500,
+					headers: ADMIN_JSON_HEADERS,
+				});
+			}
+		}
+
+		try {
+			const deleted = await deleteMessage(env.MESSAGES_DB, id);
+			if (!deleted) {
+				return new Response(JSON.stringify({ error: 'Message not found.' }), {
+					status: 404,
+					headers: ADMIN_JSON_HEADERS,
+				});
+			}
+			return new Response(JSON.stringify({ deleted: true, id }), {
+				status: 200,
+				headers: ADMIN_JSON_HEADERS,
+			});
+		} catch (err) {
+			console.error('Failed to delete message from D1:', err);
+			return new Response(JSON.stringify({ error: 'Failed to delete message.' }), {
 				status: 500,
 				headers: ADMIN_JSON_HEADERS,
 			});
