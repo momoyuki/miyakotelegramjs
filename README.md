@@ -8,6 +8,7 @@
 * **Social Media Optimization**:
   * เปลี่ยนลิงก์ `twitter.com` หรือ `x.com` เป็น `vxtwitter.com` หรือ `fixupx.com` เพื่อให้แสดงผล Preview บน Telegram ได้ครบถ้วน (เช่น วิดีโอหรือรูปภาพหลายรูป)
   * รองรับการจัดการลิงก์ Pixiv, Discord และการแปลง Twitter Handle (`@username`) ให้เป็นลิงก์อัตโนมัติ
+* **Tracking Parameter Stripping**: ล้างพารามิเตอร์ติดตาม (เช่น `utm_*`, `fbclid`, `gclid`, `igsh`, `si`, `s`/`t` บน X/Twitter, `sp_atk`/`xptdk` บน Shopee, `spm`/`pvid` บน Lazada, `_t`/`_r` บน TikTok และอื่นๆ) โดยยังเก็บพารามิเตอร์สำคัญที่จำเป็นไว้ (เช่น `v`/`t`/`list` บน YouTube, `lang`/`q` บน X, `img_index` บน Instagram, `itemid`/`keyword` บน Shopee) และเก็บ `raw_text` ต้นฉบับใน D1 ตามเดิม
 * **Unicode Normalization**: รองรับการแปลงตัวอักษรแบบ Full-width ให้เป็นตัวอักษรปกติ (NFKC)
 * **Label Stripping**: ลบข้อความส่วนเกิน เช่น `Artist:`, `Cr.`, `linkdiscord:` ออกจากข้อความโดยอัตโนมัติ
 
@@ -46,6 +47,7 @@
 ## โครงสร้างโปรเจค
 
 * `src/index.ts`: ไฟล์หลักที่เก็บ Logic ของ Bot และการประมวลผล Webhook
+* `src/tracking.ts`: โมดูลสำหรับล้าง Tracking Parameters ออกจาก URL
 * `test/`: โฟลเดอร์เก็บไฟล์ทดสอบ (Unit Tests)
 * `wrangler.json`: ไฟล์ตั้งค่าสำหรับ Cloudflare Workers
 

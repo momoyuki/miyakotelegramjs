@@ -1,3 +1,7 @@
+import { stripTrackingParams, stripTrackingParamsInText } from './tracking';
+
+export { stripTrackingParams };
+
 // Bitflags for ASCII character classification (codes 0..127).
 const BIT_WS = 1;
 const BIT_DIGIT = 2;
@@ -486,9 +490,14 @@ function performCommonRepairsNormalized(s: string): string {
 	return s;
 }
 
+function cleanXRest(rest: string): string {
+	if (rest.indexOf('?') === -1) return rest;
+	return stripTrackingParams('https://x.com' + rest).slice(13);
+}
+
 function repairLinksFromCommon(s: string, isSingleToken = false): string {
 	const cleanIdx = tryCleanXUrl(s);
-	if (cleanIdx !== -1) return 'https://vxtwitter.com' + s.slice(cleanIdx);
+	if (cleanIdx !== -1) return 'https://vxtwitter.com' + cleanXRest(s.slice(cleanIdx));
 
 	if (s.indexOf('://') !== -1) {
 		if (!(isSingleToken && (s.startsWith('http://') || s.startsWith('https://')))) {
@@ -503,21 +512,23 @@ function repairLinksFromCommon(s: string, isSingleToken = false): string {
 	if (s.indexOf('@') !== -1) s = s.replace(RE_HANDLES, 'https://twitter.com/$1');
 	if (s.indexOf('.') !== -1 && (s.indexOf('d') !== -1 || s.indexOf('D') !== -1)) s = s.replace(RE_DISCORD, 'https://discord.gg');
 	if (s.indexOf(':') !== -1 || s.indexOf('.') !== -1) s = s.replace(RE_LABELS, '');
+	if (s.indexOf('?') !== -1 && s.indexOf('://') !== -1) s = stripTrackingParamsInText(s);
 	return s.trim();
 }
 
 function convertToFixupXFromCommon(s: string): string {
 	const cleanIdx = tryCleanXUrl(s);
-	if (cleanIdx !== -1) return 'https://fixupx.com' + s.slice(cleanIdx);
+	if (cleanIdx !== -1) return 'https://fixupx.com' + cleanXRest(s.slice(cleanIdx));
 
 	if (s.indexOf('.') === -1 || !RE_HAS_X_CI.test(s)) return '';
 	if (s.indexOf('.com') !== -1) s = s.replace(RE_X_DOMAINS, 'https://fixupx.com');
+	if (s.indexOf('?') !== -1 && s.indexOf('://') !== -1) s = stripTrackingParamsInText(s);
 	return s.trim();
 }
 
 export function repairLinks(text: string): string {
 	const cleanIdx = tryCleanXUrl(text);
-	if (cleanIdx !== -1) return 'https://vxtwitter.com' + text.slice(cleanIdx);
+	if (cleanIdx !== -1) return 'https://vxtwitter.com' + cleanXRest(text.slice(cleanIdx));
 
 	if (
 		text.indexOf('.') === -1 &&
@@ -532,20 +543,20 @@ export function repairLinks(text: string): string {
 
 	const norm = normalizeText(text);
 	const cleanNorm = tryCleanXUrl(norm);
-	if (cleanNorm !== -1) return 'https://vxtwitter.com' + norm.slice(cleanNorm);
+	if (cleanNorm !== -1) return 'https://vxtwitter.com' + cleanXRest(norm.slice(cleanNorm));
 
 	return repairLinksFromCommon(performCommonRepairsNormalized(norm));
 }
 
 export function convertToFixupX(text: string): string {
 	const cleanIdx = tryCleanXUrl(text);
-	if (cleanIdx !== -1) return 'https://fixupx.com' + text.slice(cleanIdx);
+	if (cleanIdx !== -1) return 'https://fixupx.com' + cleanXRest(text.slice(cleanIdx));
 
 	if (text.indexOf('.') === -1 && text.indexOf('/') === -1 && !RE_HIGH_TRIGGER.test(text)) return '';
 
 	const norm = normalizeText(text);
 	const cleanNorm = tryCleanXUrl(norm);
-	if (cleanNorm !== -1) return 'https://fixupx.com' + norm.slice(cleanNorm);
+	if (cleanNorm !== -1) return 'https://fixupx.com' + cleanXRest(norm.slice(cleanNorm));
 
 	return convertToFixupXFromCommon(performCommonRepairsNormalized(norm));
 }
@@ -599,7 +610,7 @@ function isPureHandle(tok: string): boolean {
 export function extractLinks(text: string): ExtractedLinks | null {
 	const cleanIdx = tryCleanXUrl(text);
 	if (cleanIdx !== -1) {
-		const rest = text.slice(cleanIdx);
+		const rest = cleanXRest(text.slice(cleanIdx));
 		return {
 			links: ['https://vxtwitter.com' + rest],
 			linkx: ['https://fixupx.com' + rest],
@@ -614,7 +625,7 @@ export function extractLinks(text: string): ExtractedLinks | null {
 	const norm = normalizeText(text);
 	const cleanNorm = tryCleanXUrl(norm);
 	if (cleanNorm !== -1) {
-		const rest = norm.slice(cleanNorm);
+		const rest = cleanXRest(norm.slice(cleanNorm));
 		return {
 			links: ['https://vxtwitter.com' + rest],
 			linkx: ['https://fixupx.com' + rest],
@@ -624,7 +635,7 @@ export function extractLinks(text: string): ExtractedLinks | null {
 	const common = performCommonRepairsNormalized(norm);
 	const cleanCommon = tryCleanXUrl(common);
 	if (cleanCommon !== -1) {
-		const rest = common.slice(cleanCommon);
+		const rest = cleanXRest(common.slice(cleanCommon));
 		return {
 			links: ['https://vxtwitter.com' + rest],
 			linkx: ['https://fixupx.com' + rest],
@@ -677,7 +688,7 @@ export function extractLinks(text: string): ExtractedLinks | null {
 
 		const tClean = tryCleanXUrl(tok);
 		if (tClean !== -1) {
-			const rest = tok.slice(tClean);
+			const rest = cleanXRest(tok.slice(tClean));
 			seenLinks = addUnique(links, seenLinks, 'https://vxtwitter.com' + rest);
 			seenLinkx = addUnique(linkx, seenLinkx, 'https://fixupx.com' + rest);
 			continue;
