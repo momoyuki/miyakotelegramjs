@@ -30,10 +30,27 @@
   // ],
 
   /**
+   * D1 Database (Message Archive)
+   * Create with: npx wrangler d1 create miyako-messages
+   * Migrate with: npx wrangler d1 migrations apply miyako-messages --remote
+   */
+  // "d1_databases": [
+  //   {
+  //     "binding": "MESSAGES_DB",
+  //     "database_name": "miyako-messages",
+  //     "database_id": "YOUR_D1_DATABASE_ID",
+  //     "migrations_dir": "migrations"
+  //   }
+  // ],
+
+  /**
    * Environment Variables
    * https://developers.cloudflare.com/workers/wrangler/configuration/#environment-variables
    */
-  // "vars": { "MY_VARIABLE": "production_value" },
+  // "vars": {
+  //   "CF_ACCESS_TEAM_DOMAIN": "your-team.cloudflareaccess.com",
+  //   "CF_ACCESS_AUD": "YOUR_ACCESS_APPLICATION_AUD"
+  // },
   /**
    * Note: Use secrets to store sensitive data.
    * https://developers.cloudflare.com/workers/configuration/secrets/

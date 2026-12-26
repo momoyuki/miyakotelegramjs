@@ -52,3 +52,41 @@
 ## การทำงานของ Webhook
 
 Bot จะรอรับ Request ที่ Path `/telegram` และตรวจสอบ Secret Token ก่อนประมวลผลข้อความ หากพบลิงก์ที่ตรงตามเงื่อนไข จะส่งลิงก์ที่แก้ไขแล้วกลับไปยัง Chat ต้นทางทันที
+
+## การเก็บประวัติข้อความ (D1) และหน้าเว็บ Admin (Cloudflare Zero Trust)
+
+หากผูก **Cloudflare D1** (`MESSAGES_DB`) Bot จะบันทึก**ทุกข้อความตัวอักษร**ที่ส่งเข้ามา (ทั้งที่มีลิงก์และไม่มีลิงก์) โดยเก็บ:
+* วันเวลาส่ง (`sent_at`) และเวลาที่ระบบรับ (`received_at`)
+* ชื่อ, `@username`, และ User ID ของผู้ส่ง (รองรับ `sender_chat` สำหรับ Channel/Anonymous Admin) รวมถึง Chat ID/ชื่อแชท
+* ข้อความต้นฉบับเต็ม (`raw_text`)
+* ลิงก์ที่ตรวจพบ (`links`, `fixup_links`)
+
+หน้าเว็บดูประวัติและค้นหาจะอยู่ที่ `/admin` (เรียกข้อมูลผ่าน `/admin/api/messages`) และถูกบังคับตรวจสอบ JWT ของ **Cloudflare Zero Trust (Cloudflare Access)** แบบ RS256 ในฝั่ง Worker เอง (fail-closed: หากยังไม่ตั้งค่าจะตอบ `503`)
+
+### ขั้นตอนการตั้งค่าใช้งานจริง
+
+1. **สร้างฐานข้อมูล D1 และรัน Migration**:
+   ```bash
+   npx wrangler d1 create miyako-messages
+   ```
+   นำ `database_id` ที่ได้ไปใส่ใน `wrangler.json` (เปิดคอมเมนต์ส่วน `d1_databases`) หรือผูกผ่าน Cloudflare Dashboard (`Settings > Bindings > D1 database` ตั้งชื่อ binding เป็น `MESSAGES_DB`) จากนั้นสร้างตาราง:
+   ```bash
+   npx wrangler d1 migrations apply miyako-messages --remote
+   ```
+
+2. **ผูก Custom Domain กับ Worker**:
+   ไปที่ Cloudflare Dashboard → **Workers & Pages** → `miyakotelegramjs` → **Settings** → **Domains & Routes** → กด **Add** → **Custom Domain** (เช่น `bot.yourdomain.com`)  
+   *(จำเป็นต้องใช้ Custom Domain เพราะ Cloudflare Zero Trust Access ไม่ครอบโดเมนฟรี `*.workers.dev`)*
+
+3. **ตั้งค่า Cloudflare Zero Trust Access**:
+   * เข้า **Cloudflare Zero Trust** → **Access** → **Applications** → **Add an application** → เลือก **Self-hosted**
+   * กำหนด Domain เป็น `<custom-domain>` และ Path เป็น **`admin`** *(**ห้าม**ครอบ path `/telegram` มิฉะนั้น Telegram Webhook จะถูกบล็อก)*
+   * กำหนด Policy ให้เฉพาะอีเมล/กลุ่มของคุณเข้าถึงได้
+   * หลังบันทึก ให้คัดลอก **Application Audience (AUD) Tag** และ **Team Domain** (`<your-team>.cloudflareaccess.com`)
+
+4. **ตั้งค่าตัวแปรใน Worker**:
+   เพิ่มใน `wrangler.json` (`vars`) หรือ Cloudflare Dashboard (`Settings > Variables and Secrets`):
+   * `CF_ACCESS_TEAM_DOMAIN`: `<your-team>.cloudflareaccess.com`
+   * `CF_ACCESS_AUD`: `<AUD Tag ของ Access Application>`
+   จากนั้น deploy Worker แล้วเปิดใช้งานได้ที่ `https://<custom-domain>/admin`
+
