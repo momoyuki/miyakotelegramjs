@@ -126,8 +126,10 @@ describe('Bot Logic', () => {
         });
 
         it('handles clean X/Twitter URLs with query strings and tricky domains', () => {
-            expect(repairLinks('https://x.com/user/status/123?s=20&t=abc')).toBe('https://vxtwitter.com/user/status/123?s=20&t=abc');
-            expect(convertToFixupX('https://x.com/user/status/123?s=20&t=abc')).toBe('https://fixupx.com/user/status/123?s=20&t=abc');
+            expect(repairLinks('https://x.com/user/status/123?s=20&t=abc')).toBe('https://vxtwitter.com/user/status/123');
+            expect(convertToFixupX('https://x.com/user/status/123?s=20&t=abc')).toBe('https://fixupx.com/user/status/123');
+            expect(repairLinks('https://x.com/user/status/123?s=20&lang=ja&t=abc')).toBe('https://vxtwitter.com/user/status/123?lang=ja');
+            expect(convertToFixupX('https://x.com/user/status/123?s=20&lang=ja&t=abc')).toBe('https://fixupx.com/user/status/123?lang=ja');
             expect(repairLinks('https://x.com/?a=1&b=user/status/123')).toBe('https://vxtwitter.com/?a=1&b=https://vxtwitter.com/user/status/123');
             expect(convertToFixupX('https://x.com/?a=1&b=user/status/123')).toBe('https://fixupx.com/?a=1&b=https://fixupx.com/user/status/123');
             expect(repairLinks('X.COM/user')).toBe('X.COM/user');

@@ -322,6 +322,42 @@ describe('D1 Message Archiving', () => {
 		expect(await res.text()).toBe('Ok');
 		expect(errorSpy).toHaveBeenCalledWith('Failed to save message to D1:', expect.any(Error));
 	});
+
+	it('preserves verbatim raw_text while storing cleaned links without tracking parameters', async () => {
+		const { telegramCalls } = mockFetch(() => [key1.publicJwk]);
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const testEnv = makeEnv();
+		const originalText = 'ดูอันนี้ https://x.com/artist/status/999?s=20&t=track';
+
+		const ctx = createExecutionContext();
+		const res = await worker.fetch(
+			makeWebhookRequest({
+				update_id: 1006,
+				message: {
+					message_id: 506,
+					date: 1766700500,
+					text: originalText,
+					from: { id: 42006, first_name: 'Sora' },
+					chat: { id: -100888, title: 'Links Room', type: 'supergroup' },
+				},
+			}),
+			testEnv,
+			ctx
+		);
+		await waitOnExecutionContext(ctx);
+
+		expect(res.status).toBe(200);
+		expect(telegramCalls.map((c) => (c.body as { text: string }).text)).toEqual([
+			'https://vxtwitter.com/artist/status/999',
+			'https://fixupx.com/artist/status/999',
+		]);
+
+		const row = await env.MESSAGES_DB!.prepare('SELECT * FROM messages WHERE update_id = 1006').first<Record<string, unknown>>();
+		expect(row).not.toBeNull();
+		expect(row!.raw_text).toBe(originalText);
+		expect(JSON.parse(String(row!.links_json))).toEqual(['https://vxtwitter.com/artist/status/999']);
+		expect(JSON.parse(String(row!.fixup_links_json))).toEqual(['https://fixupx.com/artist/status/999']);
+	});
 });
 
 describe('Cloudflare Zero Trust Access Verification', () => {

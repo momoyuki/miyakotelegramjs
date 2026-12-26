@@ -9,7 +9,7 @@ import {
 	type TelegramUpdate,
 } from './storage';
 
-export { normalizeText, repairLinks, convertToFixupX } from './repair';
+export { normalizeText, repairLinks, convertToFixupX, stripTrackingParams } from './repair';
 
 const TELEGRAM_PATH = '/telegram';
 const ADMIN_PATH = '/admin';

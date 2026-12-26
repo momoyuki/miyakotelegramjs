@@ -134,7 +134,7 @@ describe('Telegram Webhook Worker', () => {
 				contentType: 'application/json;charset=UTF-8',
 				body: {
 					chat_id: -1001234567890,
-					text: 'https://vxtwitter.com/user/status/123456789?s=20&t=abc',
+					text: 'https://vxtwitter.com/user/status/123456789',
 				},
 			},
 			{
@@ -143,9 +143,32 @@ describe('Telegram Webhook Worker', () => {
 				contentType: 'application/json;charset=UTF-8',
 				body: {
 					chat_id: -1001234567890,
-					text: 'https://fixupx.com/user/status/123456789?s=20&t=abc',
+					text: 'https://fixupx.com/user/status/123456789',
 				},
 			},
+		]);
+	});
+
+	it('deduplicates X/Twitter links that differ only in tracking parameters', async () => {
+		const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true}', { status: 200 }));
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const ctx = createExecutionContext();
+		const res = await worker.fetch(
+			createWebhookRequest({
+				message: {
+					chat: { id: -1001234567890 },
+					text: 'https://x.com/user/status/123?s=20&t=AAA https://x.com/user/status/123?s=46&t=BBB',
+				},
+			}),
+			TEST_ENV,
+			ctx
+		);
+		await waitOnExecutionContext(ctx);
+		expect(res.status).toBe(200);
+		expect(fetchSpy).toHaveBeenCalledTimes(2);
+		expect(fetchSpy.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).text)).toEqual([
+			'https://vxtwitter.com/user/status/123',
+			'https://fixupx.com/user/status/123',
 		]);
 	});
 
