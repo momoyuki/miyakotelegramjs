@@ -243,6 +243,7 @@ const DOMAIN_RULES: ReadonlyMap<string, DomainRule> = new Map<string, DomainRule
 	['twitter.com', X_RULE],
 	['vxtwitter.com', X_RULE],
 	['fixupx.com', X_RULE],
+	['cunnyx.com', X_RULE],
 	['fxtwitter.com', X_RULE],
 	['fixvx.com', X_RULE],
 	['twittpr.com', X_RULE],

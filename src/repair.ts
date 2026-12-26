@@ -516,12 +516,12 @@ function repairLinksFromCommon(s: string, isSingleToken = false): string {
 	return s.trim();
 }
 
-function convertToFixupXFromCommon(s: string): string {
+function convertXDomainFromCommon(s: string, targetOrigin: string): string {
 	const cleanIdx = tryCleanXUrl(s);
-	if (cleanIdx !== -1) return 'https://fixupx.com' + cleanXRest(s.slice(cleanIdx));
+	if (cleanIdx !== -1) return targetOrigin + cleanXRest(s.slice(cleanIdx));
 
 	if (s.indexOf('.') === -1 || !RE_HAS_X_CI.test(s)) return '';
-	if (s.indexOf('.com') !== -1) s = s.replace(RE_X_DOMAINS, 'https://fixupx.com');
+	if (s.indexOf('.com') !== -1) s = s.replace(RE_X_DOMAINS, targetOrigin);
 	if (s.indexOf('?') !== -1 && s.indexOf('://') !== -1) s = stripTrackingParamsInText(s);
 	return s.trim();
 }
@@ -548,17 +548,25 @@ export function repairLinks(text: string): string {
 	return repairLinksFromCommon(performCommonRepairsNormalized(norm));
 }
 
-export function convertToFixupX(text: string): string {
+function convertXDomain(text: string, targetOrigin: string): string {
 	const cleanIdx = tryCleanXUrl(text);
-	if (cleanIdx !== -1) return 'https://fixupx.com' + cleanXRest(text.slice(cleanIdx));
+	if (cleanIdx !== -1) return targetOrigin + cleanXRest(text.slice(cleanIdx));
 
 	if (text.indexOf('.') === -1 && text.indexOf('/') === -1 && !RE_HIGH_TRIGGER.test(text)) return '';
 
 	const norm = normalizeText(text);
 	const cleanNorm = tryCleanXUrl(norm);
-	if (cleanNorm !== -1) return 'https://fixupx.com' + cleanXRest(norm.slice(cleanNorm));
+	if (cleanNorm !== -1) return targetOrigin + cleanXRest(norm.slice(cleanNorm));
 
-	return convertToFixupXFromCommon(performCommonRepairsNormalized(norm));
+	return convertXDomainFromCommon(performCommonRepairsNormalized(norm), targetOrigin);
+}
+
+export function convertToFixupX(text: string): string {
+	return convertXDomain(text, 'https://fixupx.com');
+}
+
+export function convertToCunnyX(text: string): string {
+	return convertXDomain(text, 'https://cunnyx.com');
 }
 
 function addUnique(arr: string[], seen: Set<string> | null, val: string): Set<string> | null {
@@ -581,13 +589,13 @@ function addUnique(arr: string[], seen: Set<string> | null, val: string): Set<st
 	return seen;
 }
 
-function extractUrlsInto(str: string, requireFixup: boolean, out: string[], seen: Set<string> | null): Set<string> | null {
+function extractUrlsInto(str: string, requiredHost: string | null, out: string[], seen: Set<string> | null): Set<string> | null {
 	if (str.indexOf('://') === -1) return seen;
 	RE_URL_EXTRACT.lastIndex = 0;
 	let m: RegExpExecArray | null;
 	while ((m = RE_URL_EXTRACT.exec(str)) !== null) {
 		const u = m[0];
-		if (!requireFixup || u.includes('fixupx.com')) {
+		if (!requiredHost || u.includes(requiredHost)) {
 			seen = addUnique(out, seen, u);
 		}
 	}
@@ -613,7 +621,7 @@ export function extractLinks(text: string): ExtractedLinks | null {
 		const rest = cleanXRest(text.slice(cleanIdx));
 		return {
 			links: ['https://vxtwitter.com' + rest],
-			linkx: ['https://fixupx.com' + rest],
+			linkx: ['https://fixupx.com' + rest, 'https://cunnyx.com' + rest],
 		};
 	}
 
@@ -628,7 +636,7 @@ export function extractLinks(text: string): ExtractedLinks | null {
 		const rest = cleanXRest(norm.slice(cleanNorm));
 		return {
 			links: ['https://vxtwitter.com' + rest],
-			linkx: ['https://fixupx.com' + rest],
+			linkx: ['https://fixupx.com' + rest, 'https://cunnyx.com' + rest],
 		};
 	}
 
@@ -638,7 +646,7 @@ export function extractLinks(text: string): ExtractedLinks | null {
 		const rest = cleanXRest(common.slice(cleanCommon));
 		return {
 			links: ['https://vxtwitter.com' + rest],
-			linkx: ['https://fixupx.com' + rest],
+			linkx: ['https://fixupx.com' + rest, 'https://cunnyx.com' + rest],
 		};
 	}
 
@@ -646,9 +654,12 @@ export function extractLinks(text: string): ExtractedLinks | null {
 	if ((common.indexOf('\n') !== -1 && common.indexOf('.') !== -1) || (common.indexOf('.') !== -1 && RE_DISCORD_SPACED.test(common))) {
 		const links: string[] = [];
 		const linkx: string[] = [];
-		extractUrlsInto(repairLinksFromCommon(common), false, links, null);
-		const fixup = convertToFixupXFromCommon(common);
-		if (fixup.length > 0) extractUrlsInto(fixup, true, linkx, null);
+		let seenLinkx: Set<string> | null = null;
+		extractUrlsInto(repairLinksFromCommon(common), null, links, null);
+		const fixup = convertXDomainFromCommon(common, 'https://fixupx.com');
+		if (fixup.length > 0) seenLinkx = extractUrlsInto(fixup, 'fixupx.com', linkx, seenLinkx);
+		const cunny = convertXDomainFromCommon(common, 'https://cunnyx.com');
+		if (cunny.length > 0) seenLinkx = extractUrlsInto(cunny, 'cunnyx.com', linkx, seenLinkx);
 		if (links.length === 0 && linkx.length === 0) return null;
 		return {
 			links: links.length > 0 ? links : null,
@@ -691,6 +702,7 @@ export function extractLinks(text: string): ExtractedLinks | null {
 			const rest = cleanXRest(tok.slice(tClean));
 			seenLinks = addUnique(links, seenLinks, 'https://vxtwitter.com' + rest);
 			seenLinkx = addUnique(linkx, seenLinkx, 'https://fixupx.com' + rest);
+			seenLinkx = addUnique(linkx, seenLinkx, 'https://cunnyx.com' + rest);
 			continue;
 		}
 
@@ -700,12 +712,16 @@ export function extractLinks(text: string): ExtractedLinks | null {
 		}
 
 		const repTok = repairLinksFromCommon(tok, true);
-		seenLinks = extractUrlsInto(repTok, false, links, seenLinks);
+		seenLinks = extractUrlsInto(repTok, null, links, seenLinks);
 
 		if (tok.indexOf('.com') !== -1) {
-			const fixTok = convertToFixupXFromCommon(tok);
+			const fixTok = convertXDomainFromCommon(tok, 'https://fixupx.com');
 			if (fixTok.length > 0) {
-				seenLinkx = extractUrlsInto(fixTok, true, linkx, seenLinkx);
+				seenLinkx = extractUrlsInto(fixTok, 'fixupx.com', linkx, seenLinkx);
+			}
+			const cunnyTok = convertXDomainFromCommon(tok, 'https://cunnyx.com');
+			if (cunnyTok.length > 0) {
+				seenLinkx = extractUrlsInto(cunnyTok, 'cunnyx.com', linkx, seenLinkx);
 			}
 		}
 	}

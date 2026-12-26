@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeText, repairLinks, convertToFixupX } from '../src/index';
+import { normalizeText, repairLinks, convertToFixupX, convertToCunnyX } from '../src/index';
 
 describe('Bot Logic', () => {
     describe('normalizeText', () => {
@@ -99,6 +99,27 @@ describe('Bot Logic', () => {
 
         it('does not re-mangle an already-complete status URL', () => {
             expect(convertToFixupX('https://twitter.com/user/status/123')).toBe('https://fixupx.com/user/status/123');
+        });
+    });
+
+    describe('convertToCunnyX', () => {
+        it('converts to cunnyx', () => {
+            expect(convertToCunnyX('https://x.com/user')).toBe('https://cunnyx.com/user');
+            expect(convertToCunnyX('https://twitter.com/user/status/123')).toBe('https://cunnyx.com/user/status/123');
+        });
+
+        it('handles protocol spaces and domain-less X/Twitter status references', () => {
+            expect(convertToCunnyX('h ttps://x.com/user')).toBe('https://cunnyx.com/user');
+            expect(convertToCunnyX('(X) /elonmusk/status/123')).toBe('https://cunnyx.com/elonmusk/status/123');
+            expect(convertToCunnyX('(X) elonmusk/status/123')).toBe('https://cunnyx.com/elonmusk/status/123');
+            expect(convertToCunnyX('(x) elonmusk/status/123')).toBe('https://cunnyx.com/elonmusk/status/123');
+            expect(convertToCunnyX('elonmusk/status/123')).toBe('https://cunnyx.com/elonmusk/status/123');
+        });
+
+        it('strips tracking params while keeping functional query params and normalizes full-width text', () => {
+            expect(convertToCunnyX('https://x.com/user/status/123?s=20&t=abc')).toBe('https://cunnyx.com/user/status/123');
+            expect(convertToCunnyX('https://x.com/user/status/123?s=20&lang=ja&t=abc')).toBe('https://cunnyx.com/user/status/123?lang=ja');
+            expect(convertToCunnyX('ｈｔｔｐｓ：／／ｘ．ｃｏｍ／ｕｓｅｒ／ｓｔａｔｕｓ／１２３')).toBe('https://cunnyx.com/user/status/123');
         });
     });
 

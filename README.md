@@ -6,7 +6,7 @@
 
 * **Link Repairing**: แก้ไขลิงก์ที่พิมพ์มาผิดหรือมีการเว้นวรรคแปลกๆ เช่น `http s://`, `( . )`, `( com )` ให้กลายเป็นลิงก์ที่ถูกต้อง
 * **Social Media Optimization**:
-  * เปลี่ยนลิงก์ `twitter.com` หรือ `x.com` เป็น `vxtwitter.com` หรือ `fixupx.com` เพื่อให้แสดงผล Preview บน Telegram ได้ครบถ้วน (เช่น วิดีโอหรือรูปภาพหลายรูป)
+  * เปลี่ยนลิงก์ `twitter.com` หรือ `x.com` เป็น `vxtwitter.com`, `fixupx.com` และ `cunnyx.com` เพื่อให้แสดงผล Preview บน Telegram ได้ครบถ้วน (เช่น วิดีโอหรือรูปภาพหลายรูป)
   * รองรับการจัดการลิงก์ Pixiv, Discord และการแปลง Twitter Handle (`@username`) ให้เป็นลิงก์อัตโนมัติ
 * **Tracking Parameter Stripping**: ล้างพารามิเตอร์ติดตาม (เช่น `utm_*`, `fbclid`, `gclid`, `igsh`, `si`, `s`/`t` บน X/Twitter, `sp_atk`/`xptdk` บน Shopee, `spm`/`pvid` บน Lazada, `_t`/`_r` บน TikTok และอื่นๆ) โดยยังเก็บพารามิเตอร์สำคัญที่จำเป็นไว้ (เช่น `v`/`t`/`list` บน YouTube, `lang`/`q` บน X, `img_index` บน Instagram, `itemid`/`keyword` บน Shopee) และเก็บ `raw_text` ต้นฉบับใน D1 ตามเดิม
 * **Unicode Normalization**: รองรับการแปลงตัวอักษรแบบ Full-width ให้เป็นตัวอักษรปกติ (NFKC)

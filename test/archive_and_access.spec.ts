@@ -156,7 +156,7 @@ async function makeValidJwt(
 }
 
 describe('D1 Message Archiving', () => {
-	it('archives messages with links and still sends both vxtwitter and fixupx replies', async () => {
+	it('archives messages with links and still sends vxtwitter, fixupx, and cunnyx replies', async () => {
 		const { telegramCalls } = mockFetch(() => [key1.publicJwk]);
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 
@@ -181,7 +181,7 @@ describe('D1 Message Archiving', () => {
 
 		expect(res.status).toBe(200);
 		expect(await res.text()).toBe('Ok');
-		expect(telegramCalls).toHaveLength(2);
+		expect(telegramCalls).toHaveLength(3);
 
 		const row = await env.MESSAGES_DB!.prepare('SELECT * FROM messages WHERE update_id = 1001').first<Record<string, unknown>>();
 		expect(row).not.toBeNull();
@@ -193,7 +193,10 @@ describe('D1 Message Archiving', () => {
 		expect(row!.sender_name).toBe('Miyako Sora');
 		expect(row!.raw_text).toBe('ดูภาพนี้ https://x.com/artist/status/123456');
 		expect(JSON.parse(String(row!.links_json))).toEqual(['https://vxtwitter.com/artist/status/123456']);
-		expect(JSON.parse(String(row!.fixup_links_json))).toEqual(['https://fixupx.com/artist/status/123456']);
+		expect(JSON.parse(String(row!.fixup_links_json))).toEqual([
+			'https://fixupx.com/artist/status/123456',
+			'https://cunnyx.com/artist/status/123456',
+		]);
 		expect(row!.has_links).toBe(1);
 		expect(row!.sent_at).toBe(sentEpochSec * 1000);
 	});
@@ -350,13 +353,17 @@ describe('D1 Message Archiving', () => {
 		expect(telegramCalls.map((c) => (c.body as { text: string }).text)).toEqual([
 			'https://vxtwitter.com/artist/status/999',
 			'https://fixupx.com/artist/status/999',
+			'https://cunnyx.com/artist/status/999',
 		]);
 
 		const row = await env.MESSAGES_DB!.prepare('SELECT * FROM messages WHERE update_id = 1006').first<Record<string, unknown>>();
 		expect(row).not.toBeNull();
 		expect(row!.raw_text).toBe(originalText);
 		expect(JSON.parse(String(row!.links_json))).toEqual(['https://vxtwitter.com/artist/status/999']);
-		expect(JSON.parse(String(row!.fixup_links_json))).toEqual(['https://fixupx.com/artist/status/999']);
+		expect(JSON.parse(String(row!.fixup_links_json))).toEqual([
+			'https://fixupx.com/artist/status/999',
+			'https://cunnyx.com/artist/status/999',
+		]);
 	});
 });
 
