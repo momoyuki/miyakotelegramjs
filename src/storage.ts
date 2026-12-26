@@ -592,6 +592,7 @@ function classifyLinkDomain(rawUrl: string): { domain: string; label: string } {
 		matchesDomain(host, 'twitter.com') ||
 		matchesDomain(host, 'vxtwitter.com') ||
 		matchesDomain(host, 'fixupx.com') ||
+		matchesDomain(host, 'cunnyx.com') ||
 		matchesDomain(host, 'fxtwitter.com') ||
 		matchesDomain(host, 'fixvx.com') ||
 		matchesDomain(host, 'twittpr.com')

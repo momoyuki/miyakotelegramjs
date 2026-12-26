@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { convertToFixupX, repairLinks, stripTrackingParams } from '../src/index';
+import { convertToCunnyX, convertToFixupX, repairLinks, stripTrackingParams } from '../src/index';
 import { stripTrackingParamsInText } from '../src/tracking';
 
 describe('Tracking Parameter Stripping', () => {
@@ -173,16 +173,22 @@ describe('Tracking Parameter Stripping', () => {
 		});
 
 		it('cleans tracking params after obfuscated, full-width, and domain-less X repairs', () => {
+			expect(stripTrackingParams('https://cunnyx.com/u/status/1?s=20&t=zzz')).toBe('https://cunnyx.com/u/status/1');
 			expect(repairLinks('h ttps://x.com/user/status/123?s=20&t=abc')).toBe('https://vxtwitter.com/user/status/123');
 			expect(convertToFixupX('h ttps://x.com/user/status/123?s=20&t=abc')).toBe('https://fixupx.com/user/status/123');
+			expect(convertToCunnyX('h ttps://x.com/user/status/123?s=20&t=abc')).toBe('https://cunnyx.com/user/status/123');
 			expect(repairLinks('ｈｔｔｐｓ：／／ｘ．ｃｏｍ／ｕｓｅｒ／ｓｔａｔｕｓ／１２３？ｓ＝２０＆ｔ＝ａｂｃ')).toBe(
 				'https://vxtwitter.com/user/status/123'
 			);
 			expect(convertToFixupX('ｈｔｔｐｓ：／／ｘ．ｃｏｍ／ｕｓｅｒ／ｓｔａｔｕｓ／１２３？ｓ＝２０＆ｔ＝ａｂｃ')).toBe(
 				'https://fixupx.com/user/status/123'
 			);
+			expect(convertToCunnyX('ｈｔｔｐｓ：／／ｘ．ｃｏｍ／ｕｓｅｒ／ｓｔａｔｕｓ／１２３？ｓ＝２０＆ｔ＝ａｂｃ')).toBe(
+				'https://cunnyx.com/user/status/123'
+			);
 			expect(repairLinks('(X) user/status/123?s=20&t=abc')).toBe('https://vxtwitter.com/user/status/123');
 			expect(convertToFixupX('(X) user/status/123?s=20&t=abc')).toBe('https://fixupx.com/user/status/123');
+			expect(convertToCunnyX('(X) user/status/123?s=20&t=abc')).toBe('https://cunnyx.com/user/status/123');
 		});
 
 		it('strips tracking params on non-X URLs passed through repairLinks', () => {

@@ -99,7 +99,7 @@ describe('Telegram Webhook Worker', () => {
 		expect(fetchSpy).not.toHaveBeenCalled();
 	});
 
-	it('sends both vxtwitter and fixupx links for X/Twitter URLs', async () => {
+	it('sends vxtwitter, fixupx, and cunnyx links for X/Twitter URLs', async () => {
 		const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true}', { status: 200 }));
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		const ctx = createExecutionContext();
@@ -117,7 +117,7 @@ describe('Telegram Webhook Worker', () => {
 		expect(res.status).toBe(200);
 		expect(await res.text()).toBe('Ok');
 
-		expect(fetchSpy).toHaveBeenCalledTimes(2);
+		expect(fetchSpy).toHaveBeenCalledTimes(3);
 		const expectedEndpoint = `https://api.telegram.org/bot${TEST_ENV.TELEGRAM_BOT_TOKEN}/sendMessage`;
 
 		const calls = fetchSpy.mock.calls.map(([url, init]) => ({
@@ -146,6 +146,15 @@ describe('Telegram Webhook Worker', () => {
 					text: 'https://fixupx.com/user/status/123456789',
 				},
 			},
+			{
+				url: expectedEndpoint,
+				method: 'POST',
+				contentType: 'application/json;charset=UTF-8',
+				body: {
+					chat_id: -1001234567890,
+					text: 'https://cunnyx.com/user/status/123456789',
+				},
+			},
 		]);
 	});
 
@@ -165,10 +174,11 @@ describe('Telegram Webhook Worker', () => {
 		);
 		await waitOnExecutionContext(ctx);
 		expect(res.status).toBe(200);
-		expect(fetchSpy).toHaveBeenCalledTimes(2);
+		expect(fetchSpy).toHaveBeenCalledTimes(3);
 		expect(fetchSpy.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).text)).toEqual([
 			'https://vxtwitter.com/user/status/123',
 			'https://fixupx.com/user/status/123',
+			'https://cunnyx.com/user/status/123',
 		]);
 	});
 
@@ -198,7 +208,7 @@ describe('Telegram Webhook Worker', () => {
 
 		fetchSpy.mockClear();
 
-		// Duplicate X links send vxtwitter + fixupx once each
+		// Duplicate X links send vxtwitter + fixupx + cunnyx once each
 		const ctx2 = createExecutionContext();
 		const res2 = await worker.fetch(
 			createWebhookRequest({
@@ -212,7 +222,7 @@ describe('Telegram Webhook Worker', () => {
 		);
 		await waitOnExecutionContext(ctx2);
 		expect(res2.status).toBe(200);
-		expect(fetchSpy).toHaveBeenCalledTimes(2);
+		expect(fetchSpy).toHaveBeenCalledTimes(3);
 	});
 
 	it('handles rejected Telegram API fetch calls without throwing', async () => {
@@ -245,13 +255,17 @@ describe('Telegram Webhook Worker', () => {
 		await waitOnExecutionContext(ctx2);
 		expect(res2.status).toBe(200);
 		expect(await res2.text()).toBe('Ok');
-		expect(errorSpy).toHaveBeenCalledTimes(2);
+		expect(errorSpy).toHaveBeenCalledTimes(3);
 		expect(errorSpy).toHaveBeenCalledWith(
 			'Message send failed for link: https://vxtwitter.com/u/status/123 in chat: chat-str',
 			error
 		);
 		expect(errorSpy).toHaveBeenCalledWith(
 			'Message send failed for link: https://fixupx.com/u/status/123 in chat: chat-str',
+			error
+		);
+		expect(errorSpy).toHaveBeenCalledWith(
+			'Message send failed for link: https://cunnyx.com/u/status/123 in chat: chat-str',
 			error
 		);
 	});
